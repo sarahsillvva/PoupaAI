@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Category, CustomCategory, Expense } from '../types';
 import { CATEGORIES } from '../constants';
 import { Edit, Trash2, Repeat, LoaderCircle, Plus } from 'lucide-react';
@@ -23,7 +23,10 @@ const groupColors: Record<Category, string> = {
   [Category.UNCATEGORIZED]: 'text-gray-600 dark:text-gray-300',
 };
 
+const expensesPerPage = 10;
+
 const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, customCategories, onAdd, onEdit, onDelete, isLoading = false }) => {
+  const [visibleCount, setVisibleCount] = useState(expensesPerPage);
   const sortedExpenses = [...expenses].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
   const categoryNames = new Map(customCategories.map(category => [category.id, category.name]));
 
@@ -59,7 +62,7 @@ const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, customCategories, o
                 </tr>
               </thead>
               <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                {sortedExpenses.map((expense) => (
+                {sortedExpenses.slice(0, visibleCount).map((expense) => (
                   <tr key={expense.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
                     <td className="px-3 py-4 [overflow-wrap:anywhere] sm:px-6">
                       <div className="text-sm font-medium text-gray-900 dark:text-white">{expense.name}</div>
@@ -107,6 +110,16 @@ const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, customCategories, o
             <p className="text-gray-500 dark:text-gray-400">Nenhuma despesa registrada para este mês.</p>
             <p className="text-sm text-gray-400 dark:text-gray-500 mt-2">Clique em "Adicionar Despesa" para começar.</p>
           </div>
+        )}
+        {expenses.length > visibleCount && (
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => setVisibleCount(count => count + expensesPerPage)}
+            className="min-h-11 w-full rounded-b-lg border-t border-gray-200 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-40 dark:border-gray-700 dark:text-indigo-300 dark:hover:bg-gray-700/50"
+          >
+            Ver mais
+          </button>
         )}
       </div>
     </Card>
