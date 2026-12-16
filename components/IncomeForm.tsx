@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 
 interface IncomeFormProps {
   onClose: () => void;
-  onSave: (totalAmount: number) => void;
+  onSave: (totalAmount: number) => Promise<void>;
   currentTotalAmount: number;
+  monthLabel: string;
 }
 
 const formatToCurrency = (value: number): string => {
@@ -17,7 +18,7 @@ const parseFromCurrency = (value: string): number => {
   return parseFloat(digitsOnly) / 100;
 };
 
-const IncomeForm: React.FC<IncomeFormProps> = ({ onClose, onSave, currentTotalAmount }) => {
+const IncomeForm: React.FC<IncomeFormProps> = ({ onClose, onSave, currentTotalAmount, monthLabel }) => {
   const [totalAmount, setTotalAmount] = useState(formatToCurrency(currentTotalAmount));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -27,11 +28,15 @@ const IncomeForm: React.FC<IncomeFormProps> = ({ onClose, onSave, currentTotalAm
     setTotalAmount(formatToCurrency(numericValue));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
-    onSave(parseFromCurrency(totalAmount));
-    setIsSubmitting(false);
+    try {
+      await onSave(parseFromCurrency(totalAmount));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -45,7 +50,7 @@ const IncomeForm: React.FC<IncomeFormProps> = ({ onClose, onSave, currentTotalAm
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
-            <label htmlFor="totalAmount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Valor Total Disponível para o Mês</label>
+            <label htmlFor="totalAmount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Valor disponível em {monthLabel}</label>
             <input
               type="text"
               inputMode="decimal"

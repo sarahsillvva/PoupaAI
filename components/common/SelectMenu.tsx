@@ -159,7 +159,7 @@ const SelectMenu = ({ id, label, value, options, onChange, disabled, onManage }:
           )}
           <div ref={list} id={`${id}-options`} role="listbox" aria-label={label} className="flex min-h-0 flex-col p-1.5">
             {pinned && renderOption(pinned)}
-            <div role="presentation" className="min-h-0 max-h-40 overflow-y-auto overscroll-contain">
+            <div role="presentation" className="select-menu-scroll min-h-0 max-h-40 overflow-y-auto overscroll-contain">
               {matches.map(renderOption)}
             </div>
           </div>

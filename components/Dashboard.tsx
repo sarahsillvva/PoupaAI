@@ -20,7 +20,7 @@ import { CATEGORIES, CATEGORY_NAME_IN_USE } from '../constants';
 const Dashboard: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [customCategories, setCustomCategories] = useState<CustomCategory[]>([]);
-  const [totalIncome, setTotalIncome] = useState(0);
+  const [monthlyAmounts, setMonthlyAmounts] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +40,8 @@ const Dashboard: React.FC = () => {
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   
   const [viewDate, setViewDate] = useState(new Date());
+  const monthKey = api.getMonthKey(viewDate);
+  const totalIncome = monthlyAmounts[monthKey] ?? 0;
 
 
   const mergeConfig = (customTargets: api.CategoryTargets) => {
@@ -56,11 +58,11 @@ const Dashboard: React.FC = () => {
   const fetchData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [{ totalAmount, expenses: fetchedExpenses, customCategories: savedCategories = [] }, customTargets] = await Promise.all([
+      const [{ monthlyAmounts: savedAmounts, expenses: fetchedExpenses, customCategories: savedCategories = [] }, customTargets] = await Promise.all([
         api.getFinancialData(),
         api.getCustomCategoryTargets()
       ]);
-      setTotalIncome(totalAmount);
+      setMonthlyAmounts(savedAmounts);
       setExpenses(fetchedExpenses);
       const categories = new Map<string, CustomCategory>();
       for (const expense of fetchedExpenses) {
@@ -159,7 +161,7 @@ const Dashboard: React.FC = () => {
         // @ts-ignore
         if (typeof jspdf !== 'undefined') {
             try {
-                await generatePDF(totalIncome, expenses); // Pass all expenses
+                await generatePDF(monthlyAmounts[api.getMonthKey()] ?? 0, expenses);
             } catch (pdfError) {
                 console.error("Failed to generate PDF:", pdfError);
                 alert("Ocorreu um erro ao gerar o PDF. Por favor, tente novamente.");
@@ -183,7 +185,7 @@ const Dashboard: React.FC = () => {
       window.removeEventListener('generate-pdf', handleGeneratePDF);
       window.removeEventListener('open-feedback-modal', handleOpenFeedbackModal);
     };
-  }, [totalIncome, expenses]);
+  }, [monthlyAmounts, expenses]);
 
   const handleSaveExpense = async (expenseData: Omit<Expense, 'id'>) => {
     try {
@@ -283,8 +285,8 @@ const Dashboard: React.FC = () => {
 
   const handleSaveIncome = async (newTotal: number) => {
     try {
-      const { totalAmount } = await api.updateTotalAmount(newTotal);
-      setTotalIncome(totalAmount);
+      await api.updateTotalAmount(monthKey, newTotal);
+      setMonthlyAmounts(current => ({ ...current, [monthKey]: newTotal }));
       setIsIncomeFormOpen(false);
     } catch (err) {
       setError('Falha ao atualizar o valor disponível.');
@@ -402,9 +404,11 @@ const Dashboard: React.FC = () => {
       )}
       {isIncomeFormOpen && (
         <IncomeForm
+          key={monthKey}
           onClose={() => setIsIncomeFormOpen(false)}
           onSave={handleSaveIncome}
           currentTotalAmount={totalIncome}
+          monthLabel={viewDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
         />
       )}
       {isPurchaseAdvisorOpen && (

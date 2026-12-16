@@ -25,14 +25,21 @@ const INSTALLATION_ID_KEY = 'poupa-ai-installation-id';
 const LOCAL_DATA_OWNER_KEY = 'poupa-ai-local-data-owner';
 
 type SavedCategory = (Omit<CustomCategory, 'id'> & { id?: string }) | string;
-type StoredData = { totalAmount: number; expenses: Expense[]; customCategories?: SavedCategory[] };
+type MonthlyAmounts = Record<string, number>;
+type StoredData = { totalAmount: number; monthlyAmounts: MonthlyAmounts; expenses: Expense[]; customCategories?: SavedCategory[] };
 export const normalizeCustomCategory = (item: SavedCategory): CustomCategory =>
   typeof item === 'string'
     ? { id: item, name: item, color: '#64748B' }
     : { ...item, id: item.id ?? item.name };
 export type CategoryTargets = Partial<Record<Category, { target: number }>>;
 
-const emptyData = (): StoredData => ({ totalAmount: 0, expenses: [] });
+export const getMonthKey = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+const legacyMonthlyAmounts = (amount: number): MonthlyAmounts =>
+  amount !== 0 ? { [getMonthKey()]: amount } : {};
+
+const emptyData = (): StoredData => ({ totalAmount: 0, monthlyAmounts: {}, expenses: [] });
 
 const getStoredData = (): StoredData => {
   const stored = localStorage.getItem(STORAGE_KEY);
@@ -44,11 +51,15 @@ const getStoredData = (): StoredData => {
 
   try {
     const parsed = JSON.parse(stored) as Partial<StoredData>;
-    return {
-      totalAmount: typeof parsed.totalAmount === 'number' ? parsed.totalAmount : 0,
+    const totalAmount = typeof parsed.totalAmount === 'number' ? parsed.totalAmount : 0;
+    const data = {
+      totalAmount,
+      monthlyAmounts: parsed.monthlyAmounts ?? legacyMonthlyAmounts(totalAmount),
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
       customCategories: Array.isArray(parsed.customCategories) ? parsed.customCategories : [],
     };
+    if (!parsed.monthlyAmounts && totalAmount !== 0) setStoredData(data);
+    return data;
   } catch {
     throw new Error('Os dados salvos neste navegador estão corrompidos. A migração foi interrompida para evitar perdas.');
   }
@@ -144,7 +155,7 @@ export const migrateLocalDataToUser = async (uid: string): Promise<MigrationResu
   const localTargets = getStoredCategoryTargets();
   const cloudSettingsRef = financialSettings(uid);
   const cloudSettings = await getDoc(cloudSettingsRef);
-  const hasLocalSettings = localFinancials.totalAmount !== 0 || Object.keys(localTargets).length > 0;
+  const hasLocalSettings = Object.keys(localFinancials.monthlyAmounts).length > 0 || Object.keys(localTargets).length > 0;
   const settingsConflict = cloudSettings.exists() && hasLocalSettings;
 
   // IDs are preserved and writes are repeatable. An interrupted migration can
@@ -161,19 +172,27 @@ export const migrateLocalDataToUser = async (uid: string): Promise<MigrationResu
     await batch.commit();
   }
 
-  if (!cloudSettings.exists()) {
-    await setDoc(cloudSettingsRef, {
-      totalAmount: localFinancials.totalAmount,
-      customCategories: localFinancials.customCategories ?? [],
-      categoryTargets: localTargets,
-      updatedAt: serverTimestamp(),
-      schemaVersion: 1,
-    });
-  } else if (localFinancials.customCategories?.length) {
-    await setDoc(cloudSettingsRef, {
-      customCategories: arrayUnion(...localFinancials.customCategories),
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(cloudSettingsRef);
+    if (!snapshot.exists()) {
+      transaction.set(cloudSettingsRef, {
+        totalAmount: localFinancials.totalAmount,
+        monthlyAmounts: localFinancials.monthlyAmounts,
+        customCategories: localFinancials.customCategories ?? [],
+        categoryTargets: localTargets,
+        updatedAt: serverTimestamp(),
+        schemaVersion: 1,
+      });
+      return;
+    }
+    const settings = snapshot.data();
+    const cloudAmounts = settings?.monthlyAmounts ?? legacyMonthlyAmounts(Number(settings?.totalAmount ?? 0));
+    const localCategories = localFinancials.customCategories ?? [];
+    transaction.set(cloudSettingsRef, {
+      monthlyAmounts: { ...localFinancials.monthlyAmounts, ...cloudAmounts },
+      ...(localCategories.length ? { customCategories: arrayUnion(...localCategories) } : {}),
     }, { merge: true });
-  }
+  });
 
   await setDoc(migrationRef, {
     status: 'completed',
@@ -183,6 +202,7 @@ export const migrateLocalDataToUser = async (uid: string): Promise<MigrationResu
     settingsConflict,
     localSettingsBackup: settingsConflict ? {
       totalAmount: localFinancials.totalAmount,
+      monthlyAmounts: localFinancials.monthlyAmounts,
       categoryTargets: localTargets,
     } : null,
     completedAt: serverTimestamp(),
@@ -198,13 +218,26 @@ export const migrateLocalDataToUser = async (uid: string): Promise<MigrationResu
 export const getFinancialData = async (): Promise<StoredData> => {
   const user = auth.currentUser;
   if (!user) return getStoredData();
+  const ref = financialSettings(user.uid);
   const [settingsSnapshot, expenses] = await Promise.all([
-    getDoc(financialSettings(user.uid)),
+    getDoc(ref),
     getCloudExpenses(user.uid),
   ]);
   const settings = settingsSnapshot.data();
+  const totalAmount = Number(settings?.totalAmount ?? 0);
+  let monthlyAmounts: MonthlyAmounts = settings?.monthlyAmounts ?? {};
+  if (!settings?.monthlyAmounts && totalAmount !== 0) {
+    monthlyAmounts = await runTransaction(db, async transaction => {
+      const latest = (await transaction.get(ref)).data();
+      if (latest?.monthlyAmounts) return latest.monthlyAmounts as MonthlyAmounts;
+      const amounts = legacyMonthlyAmounts(Number(latest?.totalAmount ?? 0));
+      transaction.set(ref, { monthlyAmounts: amounts }, { merge: true });
+      return amounts;
+    });
+  }
   return {
-    totalAmount: Number(settings?.totalAmount ?? 0),
+    totalAmount,
+    monthlyAmounts,
     expenses,
     customCategories: Array.isArray(settings?.customCategories) ? settings.customCategories : [],
   };
@@ -266,20 +299,24 @@ const updateCustomCategories = async (
   });
 };
 
-export const updateTotalAmount = async (amount: number): Promise<{ totalAmount: number }> => {
+export const updateTotalAmount = async (month: string, amount: number): Promise<void> => {
   const user = auth.currentUser;
   if (!user) {
     const data = getStoredData();
-    data.totalAmount = amount;
+    data.monthlyAmounts[month] = amount;
     setStoredData(data);
-    return { totalAmount: amount };
+    return;
   }
-  await setDoc(financialSettings(user.uid), {
-    totalAmount: amount,
-    updatedAt: serverTimestamp(),
-    schemaVersion: 1,
-  }, { merge: true });
-  return { totalAmount: amount };
+  const ref = financialSettings(user.uid);
+  await runTransaction(db, async transaction => {
+    const settings = (await transaction.get(ref)).data();
+    const amounts = settings?.monthlyAmounts ?? legacyMonthlyAmounts(Number(settings?.totalAmount ?? 0));
+    transaction.set(ref, {
+      monthlyAmounts: { ...amounts, [month]: amount },
+      updatedAt: serverTimestamp(),
+      schemaVersion: 1,
+    }, { merge: true });
+  });
 };
 
 export const addExpense = async (expenseData: NewExpenseData): Promise<Expense[]> => {

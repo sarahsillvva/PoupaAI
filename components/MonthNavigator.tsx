@@ -11,7 +11,6 @@ const MonthNavigator: React.FC<MonthNavigatorProps> = ({ viewDate, onPreviousMon
   const monthYearString = viewDate.toLocaleDateString('pt-BR', {
     month: 'long',
     year: 'numeric',
-    timeZone: 'UTC', // Use UTC to avoid timezone shifts affecting month display
   });
   const capitalizedMonthYear = monthYearString.charAt(0).toUpperCase() + monthYearString.slice(1);
 
