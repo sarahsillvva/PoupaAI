@@ -16,6 +16,8 @@ interface ExpenseFormProps {
   onSaveAdd: (expense: Omit<Expense, 'id'>) => void;
   onSaveEdit: (expense: Expense) => void;
   expenseToEdit: Expense | null;
+  initialThirdParty?: boolean;
+  initialDueDate?: string;
 }
 
 const formatToCurrency = (value: number): string => {
@@ -65,7 +67,7 @@ const ExpenseSwitch = ({ label, description, checked, disabled, onChange }: Expe
   </label>
 );
 
-const ExpenseForm: React.FC<ExpenseFormProps> = ({ onClose, onSaveAdd, onSaveEdit, expenseToEdit, customCategories, onSaveCategory, onDeleteCategory }) => {
+const ExpenseForm: React.FC<ExpenseFormProps> = ({ onClose, onSaveAdd, onSaveEdit, expenseToEdit, initialThirdParty = false, initialDueDate, customCategories, onSaveCategory, onDeleteCategory }) => {
   const dialogRef = useViewportDialog();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -73,12 +75,12 @@ const ExpenseForm: React.FC<ExpenseFormProps> = ({ onClose, onSaveAdd, onSaveEdi
   const [customCategory, setCustomCategory] = useState('');
   const [categoryEditor, setCategoryEditor] = useState<{ category?: CustomCategory } | null>(null);
   const [managingCategories, setManagingCategories] = useState(false);
-  const [dueDate, setDueDate] = useState(new Date().toISOString().split('T')[0]);
+  const [dueDate, setDueDate] = useState(() => initialDueDate ?? new Date().toISOString().split('T')[0]);
   const [hasInstallments, setHasInstallments] = useState(false);
   const [installmentsTotal, setInstallmentsTotal] = useState('2');
   const [isRecurring, setIsRecurring] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isThirdParty, setIsThirdParty] = useState(false);
+  const [isThirdParty, setIsThirdParty] = useState(initialThirdParty);
   const [payerName, setPayerName] = useState('');
 
   const isEditing = !!expenseToEdit;

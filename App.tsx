@@ -239,7 +239,7 @@ function App() {
       <button
         id="tour-add-expense"
         onClick={handleAddExpense}
-        className="fixed bottom-6 right-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full p-4 shadow-lg z-50 flex items-center justify-center transition-transform transform hover:scale-110"
+        className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-[calc(1rem+env(safe-area-inset-right,0px))] z-50 flex items-center justify-center rounded-full bg-indigo-600 p-4 text-white shadow-lg hover:bg-indigo-700 sm:bottom-6 sm:right-6"
         aria-label="Adicionar Nova Despesa"
         title="Adicionar Nova Despesa"
       >

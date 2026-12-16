@@ -1,43 +1,34 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Expense } from '../types';
-import { CATEGORIES } from '../constants';
-import { Edit, Trash2, Users, LoaderCircle } from 'lucide-react';
+import { Edit, Trash2, Users, LoaderCircle, Plus } from 'lucide-react';
 import Card from './common/Card';
 
 interface ThirdPartyExpensesListProps {
   expenses: Expense[];
+  onAdd: () => void;
   onEdit: (expense: Expense) => void;
   onDelete: (expense: Expense) => void;
   isLoading?: boolean;
 }
 
-const ThirdPartyExpensesList: React.FC<ThirdPartyExpensesListProps> = ({ expenses, onEdit, onDelete, isLoading = false }) => {
-  const groupedExpenses = useMemo(() => {
-    type GroupedData = Record<string, { expenses: Expense[], total: number }>;
-    // FIX: Explicitly type the accumulator in the reduce function to prevent its values from being inferred as 'unknown'.
-    return expenses.reduce((acc: GroupedData, expense) => {
-      const payer = expense.payer || 'Desconhecido';
-      if (!acc[payer]) {
-        acc[payer] = { expenses: [], total: 0 };
-      }
-      acc[payer].expenses.push(expense);
-      acc[payer].total += expense.amount;
-      return acc;
-    }, {} as GroupedData);
-  }, [expenses]);
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const headingClass = 'px-3 py-3 text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300 xl:px-6';
+const addButtonClass = 'rounded-md p-2 text-indigo-600 hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-40 dark:text-indigo-400 dark:hover:bg-indigo-500/15';
 
-  const sortedPayers = (Object.entries(groupedExpenses) as Array<[
-    string,
-    { expenses: Expense[]; total: number },
-  ]>).sort((a, b) => a[0].localeCompare(b[0]));
-
-  if (expenses.length === 0) {
-    return null; // Não renderiza o card se não houver despesas de terceiros
+const ThirdPartyExpensesList: React.FC<ThirdPartyExpensesListProps> = ({ expenses, onAdd, onEdit, onDelete, isLoading = false }) => {
+  const groupedExpenses = new Map<string, { expenses: Expense[]; total: number }>();
+  for (const expense of expenses) {
+    const payer = expense.payer || 'Desconhecido';
+    const group = groupedExpenses.get(payer) ?? { expenses: [], total: 0 };
+    group.expenses.push(expense);
+    group.total += expense.amount;
+    groupedExpenses.set(payer, group);
   }
+  const sortedPayers = [...groupedExpenses].sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <Card>
-      <div className="relative p-6" aria-busy={isLoading}>
+      <div className="relative p-4 sm:p-6" aria-busy={isLoading}>
         {isLoading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/80 backdrop-blur-[1px] dark:bg-gray-800/80">
             <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-md dark:bg-gray-700 dark:text-gray-200">
@@ -46,63 +37,79 @@ const ThirdPartyExpensesList: React.FC<ThirdPartyExpensesListProps> = ({ expense
             </div>
           </div>
         )}
-        <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center">
-            <Users className="mr-2 text-purple-500"/>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <h3 className="flex items-center text-lg font-semibold text-gray-700 dark:text-gray-300">
+            <Users className="mr-2 text-purple-500" aria-hidden="true" />
             Contas de Terceiros
-        </h3>
+          </h3>
+          <button type="button" onClick={onAdd} disabled={isLoading} aria-label="Adicionar despesa de terceiro" title="Adicionar despesa de terceiro" className={addButtonClass}>
+            <Plus size={20} aria-hidden="true" />
+          </button>
+        </div>
         {sortedPayers.length > 0 ? (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {sortedPayers.map(([payer, data]) => (
-              <div key={payer} className="p-4 border border-gray-200 dark:border-gray-700 rounded-lg">
-                <div className="flex justify-between items-center mb-3 flex-wrap gap-2">
-                    <h4 className="font-bold text-md text-gray-800 dark:text-gray-200">{payer}</h4>
-                    <div className="text-right">
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Total a Pagar</p>
-                        <p className="font-bold text-lg text-purple-600 dark:text-purple-400">
-                            {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(data.total)}
-                        </p>
-                    </div>
+              <section key={payer} className="min-w-0 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-3 sm:px-6">
+                  <h4 className="min-w-0 break-words font-semibold text-gray-900 dark:text-gray-100">{payer}</h4>
+                  <dl className="ml-auto text-right">
+                    <dt className="text-xs text-gray-500 dark:text-gray-400">Total a pagar</dt>
+                    <dd className="whitespace-nowrap text-sm font-semibold text-purple-700 dark:text-purple-300">{currency.format(data.total)}</dd>
+                  </dl>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full">
-                    <thead className="sr-only">
-                      <tr><th>Descrição</th><th>Valor</th><th>Ações</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                      {data.expenses.map(expense => (
-                        <tr key={expense.id}>
-                          <td className="py-3 pr-4">
-                            <p className="font-medium text-gray-900 dark:text-white">{expense.name}</p>
-                            <p className="text-sm text-gray-500 dark:text-gray-400">{CATEGORIES[expense.category].name} - Vence em {new Date(expense.dueDate).toLocaleDateString('pt-BR', {timeZone: 'UTC'})}</p>
+                <table className="w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <caption className="sr-only">Despesas de {payer}</caption>
+                  <thead className="bg-gray-50 dark:bg-gray-700">
+                    <tr>
+                      <th scope="col" className={`${headingClass} text-left`}>Descrição</th>
+                      <th scope="col" className={`${headingClass} hidden text-left sm:table-cell`}>Parcelas</th>
+                      <th scope="col" className={`${headingClass} hidden text-left sm:table-cell`}>Vencimento</th>
+                      <th scope="col" className={`${headingClass} text-right`}>Valor</th>
+                      <th scope="col" className={headingClass}><span className="sr-only">Ações</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-800">
+                    {data.expenses.sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map(expense => {
+                      const installments = expense.installments ? `${expense.installments.current}/${expense.installments.total}` : '1/1';
+                      const dueDate = new Date(expense.dueDate).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+                      return (
+                        <tr key={expense.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                          <td className="px-3 py-3 text-sm text-gray-900 [overflow-wrap:anywhere] dark:text-white xl:px-6">
+                            <div className="font-medium">{expense.name}</div>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400 sm:hidden">
+                              <span><span className="sr-only">Parcela </span>{installments}</span>
+                              <span><span className="sr-only">Vencimento </span>{dueDate}</span>
+                            </div>
                           </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
-                            <p className="font-medium text-gray-800 dark:text-gray-200">
-                              {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(expense.amount)}
-                            </p>
+                          <td className="hidden w-px whitespace-nowrap px-3 py-4 text-sm tabular-nums text-gray-500 dark:text-gray-400 sm:table-cell xl:px-6">
+                            {installments}
                           </td>
-                          <td className="py-3 pl-4 text-right">
-                            <div className="flex items-center justify-end space-x-3">
-                                <button disabled={isLoading} onClick={() => onEdit(expense)} className="text-indigo-600 hover:text-indigo-900 disabled:opacity-40 dark:text-indigo-400 dark:hover:text-indigo-200" title="Editar Despesa">
-                                <Edit size={18} />
-                                </button>
-                                <button disabled={isLoading} onClick={() => onDelete(expense)} className="text-red-600 hover:text-red-900 disabled:opacity-40 dark:text-red-400 dark:hover:text-red-200" title="Excluir Despesa">
-                                <Trash2 size={18} />
-                                </button>
+                          <td className="hidden w-px whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400 sm:table-cell xl:px-6">
+                            {dueDate}
+                          </td>
+                          <td className="w-px whitespace-nowrap px-2 py-3 text-right text-sm font-medium text-gray-900 dark:text-gray-200 sm:px-3 xl:px-6">
+                            {currency.format(expense.amount)}
+                          </td>
+                          <td className="w-px py-3 pr-1 sm:px-3 xl:px-6">
+                            <div className="flex items-center justify-end sm:gap-2">
+                              <button type="button" disabled={isLoading} onClick={() => onEdit(expense)} className="p-2 text-indigo-600 hover:text-indigo-900 disabled:opacity-40 dark:text-indigo-400 dark:hover:text-indigo-200" title="Editar Despesa" aria-label="Editar Despesa">
+                                <Edit size={18} aria-hidden="true" />
+                              </button>
+                              <button type="button" disabled={isLoading} onClick={() => onDelete(expense)} className="p-2 text-red-600 hover:text-red-900 disabled:opacity-40 dark:text-red-400 dark:hover:text-red-200" title="Excluir Despesa" aria-label="Excluir Despesa">
+                                <Trash2 size={18} aria-hidden="true" />
+                              </button>
                             </div>
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </section>
             ))}
           </div>
         ) : (
-          <div className="text-center py-10">
-            <p className="text-gray-500 dark:text-gray-400">Nenhuma despesa de terceiro registrada para este mês.</p>
-            <p className="text-sm text-gray-400 dark:text-gray-500 mt-2">Ao adicionar uma nova despesa, marque a opção "Esta despesa é de um terceiro".</p>
-          </div>
+          <p className="py-10 text-center text-gray-500 dark:text-gray-400">Nenhuma despesa de terceiro registrada para este mês.</p>
         )}
       </div>
     </Card>

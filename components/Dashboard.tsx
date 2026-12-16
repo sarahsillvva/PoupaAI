@@ -26,6 +26,7 @@ const Dashboard: React.FC = () => {
 
   const [isExpenseFormOpen, setIsExpenseFormOpen] = useState(false);
   const [expenseToEdit, setExpenseToEdit] = useState<Expense | null>(null);
+  const [addingThirdParty, setAddingThirdParty] = useState(false);
 
   const [isIncomeFormOpen, setIsIncomeFormOpen] = useState(false);
   const [isPurchaseAdvisorOpen, setIsPurchaseAdvisorOpen] = useState(false);
@@ -150,12 +151,15 @@ const Dashboard: React.FC = () => {
   }, [expenses, totalIncome, viewDate]);
 
 
+  const handleAddExpense = useCallback((thirdParty = false) => {
+    setAddingThirdParty(thirdParty);
+    setExpenseToEdit(null);
+    setIsExpenseFormOpen(true);
+  }, []);
+
   // Event listeners for header buttons
   useEffect(() => {
-    const handleAddExpense = () => {
-      setExpenseToEdit(null);
-      setIsExpenseFormOpen(true);
-    };
+    const handleAddPersonalExpense = () => handleAddExpense();
     const handleOpenPurchaseAdvisor = () => setIsPurchaseAdvisorOpen(true);
     const handleGeneratePDF = async () => {
         // @ts-ignore
@@ -174,18 +178,18 @@ const Dashboard: React.FC = () => {
 
     const handleOpenFeedbackModal = () => setIsFeedbackModalOpen(true);
 
-    window.addEventListener('add-expense', handleAddExpense);
+    window.addEventListener('add-expense', handleAddPersonalExpense);
     window.addEventListener('open-purchase-advisor', handleOpenPurchaseAdvisor);
     window.addEventListener('generate-pdf', handleGeneratePDF);
     window.addEventListener('open-feedback-modal', handleOpenFeedbackModal);
 
     return () => {
-      window.removeEventListener('add-expense', handleAddExpense);
+      window.removeEventListener('add-expense', handleAddPersonalExpense);
       window.removeEventListener('open-purchase-advisor', handleOpenPurchaseAdvisor);
       window.removeEventListener('generate-pdf', handleGeneratePDF);
       window.removeEventListener('open-feedback-modal', handleOpenFeedbackModal);
     };
-  }, [monthlyAmounts, expenses]);
+  }, [monthlyAmounts, expenses, handleAddExpense]);
 
   const handleSaveExpense = async (expenseData: Omit<Expense, 'id'>) => {
     try {
@@ -355,12 +359,14 @@ const Dashboard: React.FC = () => {
           <ExpenseList
             customCategories={customCategories}
             expenses={personalExpenses}
+            onAdd={() => handleAddExpense()}
             onEdit={handleEditExpense}
             onDelete={handleDeleteRequest}
             isLoading={deletingModule === 'personal'}
           />
            <ThirdPartyExpensesList
             expenses={thirdPartyExpenses}
+            onAdd={() => handleAddExpense(true)}
             onEdit={handleEditExpense}
             onDelete={handleDeleteRequest}
             isLoading={deletingModule === 'third-party'}
@@ -400,6 +406,8 @@ const Dashboard: React.FC = () => {
           onSaveAdd={handleSaveExpense}
           onSaveEdit={handleUpdateExpense}
           expenseToEdit={expenseToEdit}
+          initialThirdParty={!expenseToEdit && addingThirdParty}
+          initialDueDate={!expenseToEdit && addingThirdParty && monthKey !== api.getMonthKey() ? `${monthKey}-01` : undefined}
         />
       )}
       {isIncomeFormOpen && (
