@@ -1,10 +1,12 @@
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   where,
@@ -12,6 +14,8 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { Expense, Category } from '../types';
+import type { CustomCategory } from '../types';
+import { CATEGORIES, CATEGORY_NAME_IN_USE } from '../constants';
 
 export type NewExpenseData = Omit<Expense, 'id'>;
 
@@ -20,7 +24,12 @@ const CATEGORY_TARGETS_KEY = 'poupa-ai-category-targets';
 const INSTALLATION_ID_KEY = 'poupa-ai-installation-id';
 const LOCAL_DATA_OWNER_KEY = 'poupa-ai-local-data-owner';
 
-type StoredData = { totalAmount: number; expenses: Expense[] };
+type SavedCategory = (Omit<CustomCategory, 'id'> & { id?: string }) | string;
+type StoredData = { totalAmount: number; expenses: Expense[]; customCategories?: SavedCategory[] };
+export const normalizeCustomCategory = (item: SavedCategory): CustomCategory =>
+  typeof item === 'string'
+    ? { id: item, name: item, color: '#64748B' }
+    : { ...item, id: item.id ?? item.name };
 export type CategoryTargets = Partial<Record<Category, { target: number }>>;
 
 const emptyData = (): StoredData => ({ totalAmount: 0, expenses: [] });
@@ -38,6 +47,7 @@ const getStoredData = (): StoredData => {
     return {
       totalAmount: typeof parsed.totalAmount === 'number' ? parsed.totalAmount : 0,
       expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+      customCategories: Array.isArray(parsed.customCategories) ? parsed.customCategories : [],
     };
   } catch {
     throw new Error('Os dados salvos neste navegador estão corrompidos. A migração foi interrompida para evitar perdas.');
@@ -154,10 +164,15 @@ export const migrateLocalDataToUser = async (uid: string): Promise<MigrationResu
   if (!cloudSettings.exists()) {
     await setDoc(cloudSettingsRef, {
       totalAmount: localFinancials.totalAmount,
+      customCategories: localFinancials.customCategories ?? [],
       categoryTargets: localTargets,
       updatedAt: serverTimestamp(),
       schemaVersion: 1,
     });
+  } else if (localFinancials.customCategories?.length) {
+    await setDoc(cloudSettingsRef, {
+      customCategories: arrayUnion(...localFinancials.customCategories),
+    }, { merge: true });
   }
 
   await setDoc(migrationRef, {
@@ -187,7 +202,68 @@ export const getFinancialData = async (): Promise<StoredData> => {
     getDoc(financialSettings(user.uid)),
     getCloudExpenses(user.uid),
   ]);
-  return { totalAmount: Number(settingsSnapshot.data()?.totalAmount ?? 0), expenses };
+  const settings = settingsSnapshot.data();
+  return {
+    totalAmount: Number(settings?.totalAmount ?? 0),
+    expenses,
+    customCategories: Array.isArray(settings?.customCategories) ? settings.customCategories : [],
+  };
+};
+
+export const saveCustomCategory = async (
+  details: Omit<CustomCategory, 'id'>,
+  id = generateId('-category'),
+): Promise<string | CustomCategory> => {
+  const category = { ...details, id };
+  const error = await updateCustomCategories(saved => {
+    const categories = saved.map(normalizeCustomCategory);
+    if (categories.some(item => item.id === id && item.archived)) {
+      return 'Esta categoria já foi excluída.';
+    }
+    const others = categories.filter(item => item.id !== id && !item.archived);
+    const name = category.name.toLocaleLowerCase('pt-BR');
+    const color = category.color.toLowerCase();
+    if (others.some(item => item.name.toLocaleLowerCase('pt-BR') === name)) {
+      return CATEGORY_NAME_IN_USE;
+    }
+    if (
+      Object.values(CATEGORIES).some(item => item.color.toLowerCase() === color) ||
+      others.some(item => item.color.toLowerCase() === color)
+    ) {
+      return 'Essa cor já está em uso. Escolha outra cor.';
+    }
+    return [...saved.filter(item => normalizeCustomCategory(item).id !== id), category];
+  });
+  return error ?? category;
+};
+
+export const deleteCustomCategory = (id: string): Promise<string | undefined> =>
+  updateCustomCategories(saved => [
+    ...saved.filter(item => normalizeCustomCategory(item).id !== id),
+    // Keep the ID reserved so legacy expense references cannot recreate the category.
+    { ...normalizeCustomCategory(id), archived: true },
+  ]);
+
+const updateCustomCategories = async (
+  update: (saved: SavedCategory[]) => SavedCategory[] | string,
+): Promise<string | undefined> => {
+  const user = auth.currentUser;
+  if (!user) {
+    const data = getStoredData();
+    const customCategories = update(data.customCategories ?? []);
+    if (typeof customCategories === 'string') return customCategories;
+    setStoredData({ ...data, customCategories });
+    return;
+  }
+
+  const ref = financialSettings(user.uid);
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(ref);
+    const saved: SavedCategory[] = snapshot.data()?.customCategories ?? [];
+    const customCategories = update(saved);
+    if (typeof customCategories === 'string') return customCategories;
+    transaction.set(ref, { customCategories, updatedAt: serverTimestamp() }, { merge: true });
+  });
 };
 
 export const updateTotalAmount = async (amount: number): Promise<{ totalAmount: number }> => {

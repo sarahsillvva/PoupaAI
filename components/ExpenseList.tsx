@@ -1,18 +1,20 @@
 import React from 'react';
-import { Expense } from '../types';
+import { CustomCategory, Expense } from '../types';
 import { CATEGORIES } from '../constants';
 import { Edit, Trash2, Repeat, LoaderCircle } from 'lucide-react';
 import Card from './common/Card';
 
 interface ExpenseListProps {
   expenses: Expense[];
+  customCategories: CustomCategory[];
   onEdit: (expense: Expense) => void;
   onDelete: (expense: Expense) => void;
   isLoading?: boolean;
 }
 
-const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, onEdit, onDelete, isLoading = false }) => {
+const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, customCategories, onEdit, onDelete, isLoading = false }) => {
   const sortedExpenses = [...expenses].sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
+  const categoryNames = new Map(customCategories.map(category => [category.id, category.name]));
 
   return (
     <Card>
@@ -50,6 +52,7 @@ const ExpenseList: React.FC<ExpenseListProps> = ({ expenses, onEdit, onDelete, i
                         </div>
                         <div className="ml-4">
                             <div className="text-sm font-medium text-gray-900 dark:text-white">{expense.name}</div>
+                            {categoryNames.has(expense.customCategory) && <div className="text-xs text-gray-500 dark:text-gray-400">{categoryNames.get(expense.customCategory)}</div>}
                             <div className="text-sm text-gray-500 dark:text-gray-400 md:hidden">{CATEGORIES[expense.category].name}</div>
                             {expense.installments && (
                                 <span className="text-xs bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 font-medium px-2 py-0.5 rounded-full">

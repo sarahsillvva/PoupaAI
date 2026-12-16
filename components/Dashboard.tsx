@@ -12,13 +12,14 @@ import BudgetConfigModal from './BudgetConfigModal';
 import ThirdPartyExpensesList from './ThirdPartyExpensesList';
 import MonthNavigator from './MonthNavigator';
 import FeedbackModal from './FeedbackModal';
-import { Expense, Category, CategoryInfo } from '../types';
+import { Expense, Category, CategoryInfo, CustomCategory } from '../types';
 import * as api from '../services/apiService';
 import { generatePDF } from '../utils/pdfGenerator';
-import { CATEGORIES } from '../constants';
+import { CATEGORIES, CATEGORY_NAME_IN_USE } from '../constants';
 
 const Dashboard: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [customCategories, setCustomCategories] = useState<CustomCategory[]>([]);
   const [totalIncome, setTotalIncome] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +56,24 @@ const Dashboard: React.FC = () => {
   const fetchData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [{ totalAmount, expenses: fetchedExpenses }, customTargets] = await Promise.all([
+      const [{ totalAmount, expenses: fetchedExpenses, customCategories: savedCategories = [] }, customTargets] = await Promise.all([
         api.getFinancialData(),
         api.getCustomCategoryTargets()
       ]);
       setTotalIncome(totalAmount);
       setExpenses(fetchedExpenses);
+      const categories = new Map<string, CustomCategory>();
+      for (const expense of fetchedExpenses) {
+        if (expense.customCategory) {
+          categories.set(expense.customCategory, api.normalizeCustomCategory(expense.customCategory));
+        }
+      }
+      const saved = savedCategories.map(api.normalizeCustomCategory);
+      for (const category of saved) categories.set(category.id, category);
+      for (const category of saved) {
+        if (category.archived) categories.delete(category.id);
+      }
+      setCustomCategories([...categories.values()]);
       setCategoryConfig(mergeConfig(customTargets));
       setError(null);
     } catch (err) {
@@ -338,6 +351,7 @@ const Dashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <ExpenseList
+            customCategories={customCategories}
             expenses={personalExpenses}
             onEdit={handleEditExpense}
             onDelete={handleDeleteRequest}
@@ -351,7 +365,7 @@ const Dashboard: React.FC = () => {
           />
         </div>
         <div className="space-y-6">
-          <CategoryPieChart expenses={personalExpenses} totalIncome={totalIncome} />
+          <CategoryPieChart expenses={personalExpenses} totalIncome={totalIncome} customCategories={customCategories} />
           <InstallmentsTimeline allExpenses={expenses} />
         </div>
       </div>
@@ -364,6 +378,22 @@ const Dashboard: React.FC = () => {
 
       {isExpenseFormOpen && (
         <ExpenseForm
+          customCategories={customCategories}
+          onDeleteCategory={async id => {
+            const error = await api.deleteCustomCategory(id);
+            if (!error) setCustomCategories(current => current.filter(item => item.id !== id));
+            return error;
+          }}
+          onSaveCategory={async (category, id) => {
+            if (customCategories.some(item => item.id !== id && item.name.toLocaleLowerCase('pt-BR') === category.name.toLocaleLowerCase('pt-BR'))) {
+              return CATEGORY_NAME_IN_USE;
+            }
+            const saved = await api.saveCustomCategory(category, id);
+            if (typeof saved !== 'string') {
+              setCustomCategories(current => [...current.filter(item => item.id !== saved.id), saved]);
+            }
+            return saved;
+          }}
           onClose={() => setIsExpenseFormOpen(false)}
           onSaveAdd={handleSaveExpense}
           onSaveEdit={handleUpdateExpense}

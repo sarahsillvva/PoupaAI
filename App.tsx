@@ -32,7 +32,7 @@ const tourSteps: TourStep[] = [
   {
     selector: '#tour-purchase-advisor',
     title: 'Posso Comprar?',
-    content: 'Ficou na dúvida sobre uma compra? Use esta ferramenta para verificar se o gasto cabe no seu orçamento para a categoria.',
+    content: 'Ficou na dúvida sobre uma compra? Use esta ferramenta para verificar se o gasto cabe no grupo do orçamento escolhido.',
     position: 'bottom',
   },
   {

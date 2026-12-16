@@ -29,7 +29,7 @@ const toDateValue = (date: Date) => {
 
 const formatDate = (value: string) => parseDate(value).toLocaleDateString('pt-BR', {
   day: '2-digit',
-  month: 'short',
+  month: '2-digit',
   year: 'numeric',
 });
 
@@ -48,7 +48,10 @@ const DatePicker: React.FC<DatePickerProps> = ({ id, value, onChange, hasError =
       if (!containerRef.current?.contains(target) && !calendarRef.current?.contains(target)) setIsOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsOpen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsOpen(false);
+      }
     };
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', closeOnEscape);
@@ -78,17 +81,17 @@ const DatePicker: React.FC<DatePickerProps> = ({ id, value, onChange, hasError =
   const isSameDay = (first: Date, second: Date) => toDateValue(first) === toDateValue(second);
 
   return (
-    <div ref={containerRef} className="relative mt-1">
+    <div ref={containerRef} className="relative mt-1.5">
       <button
         id={id}
         type="button"
         onClick={() => setIsOpen(open => !open)}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        className={`flex w-full items-center justify-between rounded-lg border bg-white px-3 py-2 text-left text-gray-900 shadow-sm transition hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-700 dark:text-white ${hasError ? 'border-red-500' : 'border-gray-300 dark:border-gray-600'}`}
+        className={`flex h-11 w-full items-center justify-between gap-1 rounded-lg border bg-white px-3 text-left text-sm text-gray-900 transition hover:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:bg-[#293443] dark:text-gray-100 ${hasError ? 'border-red-500' : 'border-gray-300 dark:border-[#495568]'}`}
       >
-        <span className="capitalize">{formatDate(value)}</span>
-        <CalendarDays size={19} className="text-indigo-500 dark:text-indigo-300" />
+        <span>{formatDate(value)}</span>
+        <CalendarDays aria-hidden="true" size={16} className="shrink-0 text-indigo-500 dark:text-indigo-300" />
       </button>
 
       {isOpen && createPortal(
@@ -130,7 +133,7 @@ const DatePicker: React.FC<DatePickerProps> = ({ id, value, onChange, hasError =
           </div>
         </div>
         </div>,
-        document.body,
+        containerRef.current?.closest('dialog') ?? document.body,
       )}
     </div>
   );

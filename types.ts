@@ -14,6 +14,7 @@ export interface Expense {
   name: string;
   amount: number;
   category: Category;
+  customCategory?: string;
   dueDate: string; // YYYY-MM-DD
   installments?: {
     current: number;
@@ -29,4 +30,11 @@ export interface CategoryInfo {
   name: string;
   target: number;
   color: string;
+}
+
+export interface CustomCategory {
+  id: string;
+  name: string;
+  color: string;
+  archived?: boolean;
 }

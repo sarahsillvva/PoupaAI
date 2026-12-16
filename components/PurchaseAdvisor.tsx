@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { Expense, Category, CategoryInfo } from '../types';
-import { CATEGORIES } from '../constants';
 import { X, CheckCircle, XCircle } from 'lucide-react';
+import SelectMenu from './common/SelectMenu';
+import { useViewportDialog, viewportDialogPosition } from './common/useViewportDialog';
 
 interface PurchaseAdvisorProps {
   onClose: () => void;
@@ -28,10 +29,15 @@ const parseFromCurrency = (value: string): number => {
 
 
 const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount, currentExpenses, categoryConfig }) => {
+  const dialog = useViewportDialog();
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<Category>(Category.UNCATEGORIZED);
   const [result, setResult] = useState<Result>({status: 'none', message: ''});
+  const groups = (Object.entries(categoryConfig) as [Category, CategoryInfo][]).map(([value, info]) => ({
+    value,
+    label: value === Category.UNCATEGORIZED ? 'Selecione um grupo' : info.name,
+  }));
 
   const categorySpending = useMemo(() => {
     // FIX: Explicitly type the initial value of the reduce function's accumulator to ensure correct type inference.
@@ -47,7 +53,8 @@ const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount,
     setAmount(formatToCurrency(numericValue));
   };
 
-  const handleCheck = () => {
+  const handleCheck = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     const purchaseAmount = parseFromCurrency(amount);
     if (!name || purchaseAmount <= 0 || category === Category.UNCATEGORIZED) {
         setResult({status: 'no', message: "Por favor, preencha todos os campos com valores válidos."});
@@ -82,23 +89,30 @@ const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount,
     const Icon = isYes ? CheckCircle : XCircle;
 
     return (
-        <div className={`p-4 rounded-md mt-4 ${bgColor} ${textColor} flex items-center gap-3`}>
-            <Icon size={24} />
+        <div role="status" className={`flex items-center gap-3 rounded-xl p-4 ${bgColor} ${textColor}`}>
+            <Icon aria-hidden="true" size={24} className="shrink-0" />
             <p>{result.message}</p>
         </div>
     )
   }
 
   return (
-    <div className="fixed inset-0 h-screen w-screen bg-black bg-opacity-50 z-50 flex justify-center items-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-lg relative">
-        <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
-          <h2 className="text-xl font-bold text-gray-700 dark:text-gray-300" >Posso Fazer Essa Compra?</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-            <X size={24} />
+    <dialog
+      ref={dialog}
+      aria-labelledby="purchase-advisor-title"
+      onCancel={event => {
+        event.preventDefault();
+        onClose();
+      }}
+      className={`${viewportDialogPosition} w-[calc(100%-1.5rem)] max-w-[508px] rounded-2xl border border-gray-200 bg-white p-[clamp(1.125rem,5vw,1.5rem)] shadow-xl backdrop:bg-black/50 dark:border-[#354156] dark:bg-[#1f2937]`}
+    >
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 id="purchase-advisor-title" className="text-xl font-bold tracking-tight text-gray-900 dark:text-gray-50 sm:text-2xl">Posso Fazer Essa Compra?</h2>
+          <button type="button" aria-label="Fechar formulário" onClick={onClose} className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
+            <X size={18} />
           </button>
         </div>
-        <div className="p-6 space-y-4">
+        <form onSubmit={handleCheck} className="space-y-4">
           <div>
             <label htmlFor="purchase-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300">O que você quer comprar?</label>
             <input
@@ -106,11 +120,11 @@ const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount,
               id="purchase-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 dark:text-white"
+              className="mt-1.5 h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm dark:border-[#495568] dark:bg-[#293443] dark:text-gray-100"
             />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
               <label htmlFor="purchase-amount" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Valor</label>
               <input
                 type="text"
@@ -119,22 +133,12 @@ const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount,
                 value={amount}
                 onChange={handleAmountChange}
                 placeholder="R$ 0,00"
-                className="mt-1 block w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 dark:text-white"
+                className="mt-1.5 h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-base text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 sm:text-sm dark:border-[#495568] dark:bg-[#293443] dark:text-gray-100"
               />
             </div>
-             <div>
-                <label htmlFor="purchase-category" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Categoria</label>
-                <select
-                id="purchase-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as Category)}
-                className="mt-1 block w-full px-3 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-gray-900 dark:text-white"
-                >
-                {/* FIX: Cast the result of Object.entries to ensure `value` is correctly typed as CategoryInfo. */}
-                {(Object.entries(categoryConfig) as [Category, CategoryInfo][]).map(([key, value]) => (
-                  <option key={key} value={key}>{value.name}</option>
-                ))}
-              </select>
+            <div className="min-w-0">
+              <label htmlFor="purchase-group" className="block text-sm font-medium text-gray-700 dark:text-gray-300">Grupo no orçamento</label>
+              <SelectMenu id="purchase-group" label="Grupo no orçamento" value={category} options={groups} onChange={value => setCategory(value as Category)} />
             </div>
           </div>
           
@@ -144,21 +148,19 @@ const PurchaseAdvisor: React.FC<PurchaseAdvisorProps> = ({ onClose, totalAmount,
             <button
               type="button"
               onClick={onClose}
-              className="py-2 px-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600"
+              className="h-11 rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#495568] dark:bg-[#293443] dark:text-gray-200 dark:hover:bg-gray-700"
             >
               Fechar
             </button>
             <button
-              type="button"
-              onClick={handleCheck}
-              className="py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700"
+              type="submit"
+              className="h-11 flex-1 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:bg-[#5541d8] dark:hover:bg-indigo-600 sm:flex-none"
             >
               Verificar
             </button>
           </div>
-        </div>
-      </div>
-    </div>
+        </form>
+    </dialog>
   );
 };
 

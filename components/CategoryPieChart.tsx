@@ -1,31 +1,47 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
-import { Expense, Category } from '../types';
+import { Expense, CustomCategory } from '../types';
 import { CATEGORIES } from '../constants';
 import Card from './common/Card';
+
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const chartViews = [
+  { value: 'category', label: 'Por categoria' },
+  { value: 'group', label: 'Por grupo do orçamento' },
+] as const;
 
 interface CategoryPieChartProps {
   expenses: Expense[];
   totalIncome: number;
+  customCategories: CustomCategory[];
 }
 
-const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalIncome }) => {
+const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalIncome, customCategories }) => {
+  const [view, setView] = useState<'category' | 'group'>('category');
   const data = useMemo(() => {
-    // FIX: Explicitly type the accumulator in the reduce function to ensure correct type inference for categoryTotals.
-    const categoryTotals = expenses.reduce((acc: Record<Category, number>, expense) => {
-      acc[expense.category] = (acc[expense.category] || 0) + expense.amount;
-      return acc;
-    }, {} as Record<Category, number>);
+    const customById = new Map<string, CustomCategory>(customCategories.map(category => [category.id, category]));
+    const categoryTotals = new Map<string, { id: string; name: string; color: string; value: number }>();
+    for (const expense of expenses) {
+      const custom = view === 'category' && expense.customCategory
+        ? customById.get(expense.customCategory)
+        : undefined;
+      const id = custom ? `custom:${custom.id}` : expense.category;
+      const info = custom ?? CATEGORIES[expense.category];
+      const total = categoryTotals.get(id);
+      if (total) {
+        total.value += expense.amount;
+      } else {
+        categoryTotals.set(id, { id, name: info.name, color: info.color, value: expense.amount });
+      }
+    }
 
-    return Object.entries(categoryTotals)
-      .map(([category, amount]) => ({
-        name: CATEGORIES[category as Category].name,
-        value: Number(amount),
-        color: CATEGORIES[category as Category].color,
-        percentage: totalIncome > 0 ? (Number(amount) / totalIncome) * 100 : 0,
+    return [...categoryTotals.values()]
+      .map(entry => ({
+        ...entry,
+        percentage: totalIncome > 0 ? (entry.value / totalIncome) * 100 : 0,
       }))
       .sort((a, b) => b.value - a.value);
-  }, [expenses, totalIncome]);
+  }, [expenses, totalIncome, customCategories, view]);
 
   if (expenses.length === 0) {
     return (
@@ -46,7 +62,7 @@ const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalInco
       return (
         <div className="bg-white dark:bg-gray-700 p-2 border border-gray-200 dark:border-gray-600 rounded shadow-lg text-gray-800 dark:text-gray-200">
           <p className="font-bold text-gray-900 dark:text-white">{`${data.name}`}</p>
-          <p className="text-sm">{`Valor: ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(data.value)}`}</p>
+          <p className="text-sm">{`Valor: ${currency.format(data.value)}`}</p>
           <p className="text-sm">{`Percentual da Renda: ${data.percentage.toFixed(2)}%`}</p>
         </div>
       );
@@ -59,6 +75,23 @@ const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalInco
     <Card>
        <div className="p-4 sm:p-6">
         <h3 className="mb-3 text-base font-semibold text-gray-700 dark:text-gray-300 sm:text-lg">Divisão de Gastos por Categoria</h3>
+        <div role="group" aria-label="Visualização do gráfico" className="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-900">
+          {chartViews.map(option => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={view === option.value}
+              onClick={() => setView(option.value)}
+              className={`flex-1 rounded-md px-2 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:text-sm ${
+                view === option.value
+                  ? 'bg-white text-indigo-700 shadow-sm dark:bg-gray-700 dark:text-indigo-200'
+                  : 'text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
         <div className="mx-auto h-52 w-full max-w-md sm:h-64 lg:h-72">
             <ResponsiveContainer width="100%" height="100%">
             <PieChart>
@@ -71,8 +104,8 @@ const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalInco
                 fill="#8884d8"
                 dataKey="value"
                 >
-                {data.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
+                {data.map(entry => (
+                    <Cell key={entry.id} fill={entry.color} />
                 ))}
                 </Pie>
                 <Tooltip content={<CustomTooltip />} />
@@ -81,10 +114,11 @@ const CategoryPieChart: React.FC<CategoryPieChartProps> = ({ expenses, totalInco
         </div>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {data.map(entry => (
-            <div key={entry.name} className="flex min-w-0 items-center gap-2 text-xs text-gray-600 dark:text-gray-300 sm:text-sm">
+            <div key={entry.id} className="flex min-w-0 items-center gap-2 text-xs text-gray-600 dark:text-gray-300 sm:text-sm">
               <span className="h-2.5 w-2.5 flex-none rounded-full" style={{ backgroundColor: entry.color }} />
-              <span className="truncate">{entry.name}</span>
-              <span className="ml-auto flex-none font-medium">{entry.percentage.toFixed(1)}%</span>
+              <span className="truncate" title={entry.name}>{entry.name}</span>
+              <span className="ml-auto flex-none font-medium">{currency.format(entry.value)}</span>
+              <span className="flex-none">{entry.percentage.toFixed(1)}%</span>
             </div>
           ))}
         </div>
