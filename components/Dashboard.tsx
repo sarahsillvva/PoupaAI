@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Summary from './Summary';
-import CategoryPieChart from './CategoryPieChart';
+import MonthlySpending from './MonthlySpending';
 import InstallmentBalances from './InstallmentBalances';
 import Suggestions from './Suggestions';
 import ExpenseList from './ExpenseList';
@@ -373,8 +373,8 @@ const Dashboard: React.FC = () => {
             isLoading={deletingModule === 'third-party'}
           />
         </div>
-        <div className="space-y-6">
-          <CategoryPieChart expenses={personalExpenses} totalIncome={totalIncome} customCategories={customCategories} />
+        <div className="min-w-0 space-y-6">
+          <MonthlySpending expenses={personalExpenses} totalExpenses={totalExpenses} customCategories={customCategories} />
           <InstallmentBalances expenses={expenses} monthKey={monthKey} />
         </div>
       </div>
